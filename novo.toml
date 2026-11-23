@@ -1,0 +1,23 @@
+[package]
+name        = "permissions-nv"
+version     = "0.1.0"
+description = "Ask the person for a permission of the phone by name and read the answer: the state of a permission (granted, denied, denied for good, not yet asked), the request that waits for the system's dialog, the explanation hook and the page of the app in the system's settings.  The logic is written over a backend trait with a scripted double; the Android backend binds the runtime of an app built with `novo mobile build`."
+license     = "Apache-2.0"
+stability   = "experimental"
+category    = "tooling"
+
+# `app`: the Android backend names the runtime's own functions (`novo_android_permission_*`) through `@ffi`, which no host package may do, and
+# it is built for a phone only.  The logic modules reach the file system and the clock and nothing else.
+layer       = "app"
+tags        = ["mobile", "android", "permissions", "bluetooth", "camera"]
+repository  = "https://github.com/novolang/permissions-nv"
+maintainers = ["novo-lang"]
+novo        = ">= 0.26.0"
+
+# A library: no `main`, so `novo pkg build` type-checks and effect-checks every module under `src/` and writes no binary.
+
+[docs.pages]
+"README.md" = "Permissions of a phone, asked by name"
+
+[dependencies]
+# None.  `std` is the only import.

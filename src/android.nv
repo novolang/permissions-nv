@@ -1,0 +1,57 @@
+// android: the backend of an app built with `novo mobile build`.
+//
+// The functions are the runtime's (bin/runtime/mobile/novo_rt_android_jni.c), linked into the app when the program calls them.  They
+// run on the program's thread and reach the activity through JNI.  A program built for another target does not link, because the
+// symbols exist in the Android runtime only.
+
+use permissions
+
+// cov: skip — a declaration of the runtime's function, which exists in an Android app only
+@ffi(library = "c", symbol = "novo_android_permission_granted")
+fn c_granted(name: Str) -> i32 [ffi]
+
+// cov: skip — a declaration of the runtime's function, which exists in an Android app only
+@ffi(library = "c", symbol = "novo_android_permission_rationale")
+fn c_rationale(name: Str) -> i32 [ffi]
+
+// cov: skip — a declaration of the runtime's function, which exists in an Android app only
+@ffi(library = "c", symbol = "novo_android_permission_request")
+fn c_request(name: Str) -> i32 [ffi]
+
+// cov: skip — a declaration of the runtime's function, which exists in an Android app only
+@ffi(library = "c", symbol = "novo_android_permission_pending")
+fn c_pending() -> i32 [ffi]
+
+// cov: skip — a declaration of the runtime's function, which exists in an Android app only
+@ffi(library = "c", symbol = "novo_android_permission_settings")
+fn c_settings() -> i32 [ffi]
+
+// The backend of the app's activity.
+pub struct Android
+    id: Int
+
+// The backend.
+// cov: skip — constructs the value of the Android backend, whose methods run on a phone only
+pub fn backend() -> Android
+    Android { id: 0 }
+
+impl Backend[ffi] for Android
+    // cov: skip — the runtime's functions exist in an Android app only; tests/mobile/test_mobile_bluetooth_permission.sh runs them on a phone
+    fn granted(self, name: Str) -> Int [ffi]
+        c_granted(name) as Int
+
+    // cov: skip — see granted
+    fn rationale(self, name: Str) -> Int [ffi]
+        c_rationale(name) as Int
+
+    // cov: skip — see granted
+    fn request(self, name: Str) -> Int [ffi]
+        c_request(name) as Int
+
+    // cov: skip — see granted
+    fn pending(self) -> Bool [ffi]
+        (c_pending() as Int) != 0
+
+    // cov: skip — see granted
+    fn settings(self) -> Bool [ffi]
+        (c_settings() as Int) == 0

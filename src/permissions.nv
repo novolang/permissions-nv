@@ -1,0 +1,111 @@
+// permissions: the state of a permission of the phone, and the request for it.
+//
+// A program asks for a permission by a neutral name (`bluetooth`, `camera`, `microphone`, `location`, `notifications`, `internet`,
+// `vibrate`, `wake_lock`) or by a full Android permission (`android.permission.CAMERA`).  What the name stands for on the phone in
+// hand is the platform's: `bluetooth` is the Nearby devices pair from Android 12 and the location permission below it.  The package
+// only needs the name to be one the build declared in the app's `[mobile] permissions`.
+//
+//   let b = android.backend()
+//   match permissions.request(b, permissions.asked_path(), "bluetooth", 120000)
+//       Granted       => start_scan()
+//       Denied        => explain_and_offer_to_ask_again()
+//       DeniedForever => permissions.open_settings(b)
+//       _             => ()
+//
+// The system answers "not granted" both to a permission nobody asked for and to one the person refused, and it never says that
+// it will not ask again.  The state is therefore read from three facts: whether the permission is granted, whether the app has
+// asked before (a line in a file of the app's own directory), and whether the system would show its explanation before asking
+// again.  Asked and not granted, with an explanation to show, is `Denied`; asked, not granted and no explanation, is
+// `DeniedForever`: the system answers that request with no dialog, and only the settings page of the app gives the permission.
+//
+// The request returns when the dialog has closed.  A `NativeActivity` has no callback for the answer, so the backend says
+// whether the dialog is still on the screen and the request polls it.
+
+use std.core
+use std.env
+use std.fs
+use std.str
+
+// What the person has said so far.
+pub enum State
+    Granted
+    Denied
+    DeniedForever
+    Undetermined
+    Unknown
+
+// The platform's answers.  `granted` is 1 when every permission the name stands for is granted, 0 when one is not, and -1 for a
+// name the platform does not know.  `rationale` is 1 when the system would show its own explanation before asking again.
+// `request` asks for what is not granted: 1 when a dialog is on its way, 0 when nothing needed asking, -1 on an error.
+// `pending` is true while the dialog is on its way or on the screen.  `settings` opens the page of the app in the system's
+// settings.
+pub trait Backend[e]
+    fn granted(self, name: Str) -> Int [e]
+    fn rationale(self, name: Str) -> Int [e]
+    fn request(self, name: Str) -> Int [e]
+    fn pending(self) -> Bool [e]
+    fn settings(self) -> Bool [e]
+
+// The state from the three facts.  `granted` is the backend's answer.
+pub fn derive(granted: Int, asked: Bool, rationale: Int) -> State
+    if granted < 0
+        return State.Unknown
+    if granted == 1
+        return State.Granted
+    if not asked
+        return State.Undetermined
+    if rationale == 1
+        return State.Denied
+    State.DeniedForever
+
+// The file that records which permissions the app has asked for: one name to a line, in the app's own directory.
+pub fn asked_path() -> Str [io]
+    "${env.home()}/permissions_asked"
+
+// Whether `name` is a line of the file `path`.
+pub fn was_asked(path: Str, name: Str) -> Bool [fs]
+    match fs.read(path)
+        None    => false
+        Some(t) =>
+            for line in str.lines(t)
+                if line == name
+                    return true
+            false
+
+// Records that `name` has been asked for.
+pub fn mark_asked(path: Str, name: Str) [fs]
+    if was_asked(path, name)
+        return
+    let old = fs.read(path) ?? ""
+    let _ok = fs.write(path, "${old}${name}\n")
+
+// The state of the permission `name`.
+pub fn state<B: Backend[e]>(b: B, store: Str, name: Str) -> State [e, fs]
+    let g = b.granted(name)
+    if g != 0
+        return derive(g, false, 0)
+    derive(g, was_asked(store, name), b.rationale(name))
+
+// Asks for `name` and waits, up to `wait_ms`, for the dialog to close; answers the state afterwards.  A permission that is
+// granted is answered without a request; one refused for good is answered with the state the system's silent refusal leaves.
+pub fn request<B: Backend[e]>(b: B, store: Str, name: Str, wait_ms: Int) -> State [e, fs, time]
+    let r = b.request(name)
+    if r < 0
+        return State.Unknown
+    if r > 0
+        mark_asked(store, name)
+        var waited = 0
+        for _i in 0..wait_ms / 50 + 1
+            if not b.pending() or waited >= wait_ms
+                break
+            core.rt.sleep_ms(50)
+            waited = waited + 50
+    state(b, store, name)
+
+// Whether the person should be told why the app asks before the request: the system says so after one refusal.
+pub fn should_explain<B: Backend[e]>(b: B, name: Str) -> Bool [e]
+    b.rationale(name) == 1
+
+// Opens the settings page of the app, where a permission refused for good is given.  Answers whether the page was started.
+pub fn open_settings<B: Backend[e]>(b: B) -> Bool [e]
+    b.settings()

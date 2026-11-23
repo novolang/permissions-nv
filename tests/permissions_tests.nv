@@ -1,0 +1,128 @@
+// permissions_tests: the state of a permission and the request, against a scripted backend.
+//
+//   novo test tests/permissions_tests.nv
+
+use std.test
+use std.fs
+use std.process
+use permissions
+
+// What a phone does: whether the permission is granted, the explanation, how many polls the dialog stays, and what a request answers.
+// A struct is a reference, so the fields the backend changes live in `Script` and the methods reach them through a local `var`.
+struct Script
+    var grant: Int
+    var why: Int
+    var req: Int
+    var dialog: Int
+    var asked: Int
+    var opened: Int
+
+pub struct Phone
+    st: Script
+
+fn phone(grant: Int, why: Int, req: Int, dialog: Int) -> Phone
+    Phone { st: Script { grant: grant, why: why, req: req, dialog: dialog, asked: 0, opened: 0 } }
+
+impl Backend[mutate] for Phone
+    fn granted(self, name: Str) -> Int [mutate]
+        if name == "mystery"
+            return 0 - 1
+        self.st.grant
+
+    fn rationale(self, name: Str) -> Int [mutate]
+        self.st.why
+
+    fn request(self, name: Str) -> Int [mutate]
+        var s = self.st
+        s.asked = s.asked + 1
+        s.req
+
+    fn pending(self) -> Bool [mutate]
+        var s = self.st
+        if s.dialog > 0
+            s.dialog = s.dialog - 1
+            return true
+        false
+
+    fn settings(self) -> Bool [mutate]
+        var s = self.st
+        s.opened = s.opened + 1
+        true
+
+fn store(name: Str) -> Str
+    "/tmp/permissions_nv_${process.pid()}_${name}"
+
+@test
+fn test_the_state_is_derived_from_three_facts()
+    test.assert(permissions.derive(1, false, 0) == State.Granted)
+    test.assert(permissions.derive(0, false, 0) == State.Undetermined)
+    test.assert(permissions.derive(0, true, 1) == State.Denied)
+    test.assert(permissions.derive(0, true, 0) == State.DeniedForever)
+    test.assert(permissions.derive(-1, true, 1) == State.Unknown)
+
+@test
+fn test_asked_names_are_kept_in_a_file() [fs]
+    let p = store("asked")
+    let _gone = fs.delete(p)
+    test.assert(not permissions.was_asked(p, "camera"))
+    permissions.mark_asked(p, "camera")
+    permissions.mark_asked(p, "camera")
+    permissions.mark_asked(p, "bluetooth")
+    test.assert(permissions.was_asked(p, "camera"))
+    test.assert(permissions.was_asked(p, "bluetooth"))
+    test.assert(not permissions.was_asked(p, "location"))
+    test.assert_eq(fs.read(p) ?? "", "camera\nbluetooth\n")
+    let _removed = fs.delete(p)
+
+@test
+fn test_a_permission_nobody_asked_for_is_undetermined() [fs, mutate]
+    let p = store("undetermined")
+    let _gone = fs.delete(p)
+    test.assert(permissions.state(phone(0, 0, 1, 0), p, "bluetooth") == State.Undetermined)
+    test.assert(permissions.state(phone(1, 0, 0, 0), p, "bluetooth") == State.Granted)
+    test.assert(permissions.state(phone(0, 0, 1, 0), p, "mystery") == State.Unknown)
+
+@test
+fn test_a_request_waits_for_the_dialog_and_reads_the_answer() [fs, mutate, time]
+    let p = store("request")
+    let _gone = fs.delete(p)
+    let ph = phone(0, 1, 1, 3)
+    test.assert(permissions.request(ph, p, "bluetooth", 5000) == State.Denied)
+    test.assert_eq(ph.st.dialog, 0)
+    test.assert(permissions.was_asked(p, "bluetooth"))
+    test.assert(permissions.should_explain(ph, "bluetooth"))
+    let again = phone(0, 0, 1, 0)
+    test.assert(permissions.request(again, p, "bluetooth", 5000) == State.DeniedForever)
+    let _removed = fs.delete(p)
+
+@test
+fn test_a_granted_permission_is_not_requested_again() [fs, mutate, time]
+    let p = store("granted")
+    let _gone = fs.delete(p)
+    let ph = phone(1, 0, 0, 0)
+    test.assert(permissions.request(ph, p, "camera", 1000) == State.Granted)
+    test.assert(not permissions.was_asked(p, "camera"))
+
+@test
+fn test_a_failed_request_is_unknown() [fs, mutate, time]
+    let p = store("failed")
+    test.assert(permissions.request(phone(0, 0, -1, 0), p, "camera", 1000) == State.Unknown)
+
+@test
+fn test_the_wait_ends_at_the_limit() [fs, mutate, time]
+    let p = store("limit")
+    let _gone = fs.delete(p)
+    let ph = phone(0, 0, 1, 1000)
+    test.assert(permissions.request(ph, p, "camera", 100) == State.DeniedForever)
+    test.assert(ph.st.dialog > 0)
+    let _removed = fs.delete(p)
+
+@test
+fn test_the_settings_page_is_opened() [mutate]
+    let ph = phone(0, 0, 1, 0)
+    test.assert(permissions.open_settings(ph))
+    test.assert_eq(ph.st.opened, 1)
+
+@test
+fn test_the_path_of_the_asked_file_is_in_the_home_directory() [io]
+    test.assert(str.ends_with(permissions.asked_path(), "/permissions_asked"))

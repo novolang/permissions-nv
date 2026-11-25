@@ -31,27 +31,33 @@ pub struct Android
     id: Int
 
 // The backend.
+pub @tier(app)
 // cov: skip — constructs the value of the Android backend, whose methods run on a phone only
-pub fn backend() -> Android
+fn backend() -> Android
     Android { id: 0 }
 
 impl Backend[ffi] for Android
+    @tier(app)
     // cov: skip — the runtime's functions exist in an Android app only; tests/mobile/test_mobile_bluetooth_permission.sh runs them on a phone
     fn granted(self, name: Str) -> Int [ffi]
         c_granted(name) as Int
 
+    @tier(app)
     // cov: skip — see granted
     fn rationale(self, name: Str) -> Int [ffi]
         c_rationale(name) as Int
 
+    @tier(app)
     // cov: skip — see granted
     fn request(self, name: Str) -> Int [ffi]
         c_request(name) as Int
 
+    @tier(app)
     // cov: skip — see granted
     fn pending(self) -> Bool [ffi]
         (c_pending() as Int) != 0
 
+    @tier(app)
     // cov: skip — see granted
     fn settings(self) -> Bool [ffi]
         (c_settings() as Int) == 0

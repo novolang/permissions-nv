@@ -47,7 +47,8 @@ pub trait Backend[e]
     fn settings(self) -> Bool [e]
 
 // The state from the three facts.  `granted` is the backend's answer.
-pub fn derive(granted: Int, asked: Bool, rationale: Int) -> State
+pub @tier(app)
+fn derive(granted: Int, asked: Bool, rationale: Int) -> State
     if granted < 0
         return State.Unknown
     if granted == 1
@@ -59,11 +60,13 @@ pub fn derive(granted: Int, asked: Bool, rationale: Int) -> State
     State.DeniedForever
 
 // The file that records which permissions the app has asked for: one name to a line, in the app's own directory.
-pub fn asked_path() -> Str [io]
+pub @tier(app)
+fn asked_path() -> Str [io]
     "${env.home()}/permissions_asked"
 
 // Whether `name` is a line of the file `path`.
-pub fn was_asked(path: Str, name: Str) -> Bool [fs]
+pub @tier(app)
+fn was_asked(path: Str, name: Str) -> Bool [fs]
     match fs.read(path)
         None    => false
         Some(t) =>
@@ -73,14 +76,16 @@ pub fn was_asked(path: Str, name: Str) -> Bool [fs]
             false
 
 // Records that `name` has been asked for.
-pub fn mark_asked(path: Str, name: Str) [fs]
+pub @tier(app)
+fn mark_asked(path: Str, name: Str) [fs]
     if was_asked(path, name)
         return
     let old = fs.read(path) ?? ""
     let _ok = fs.write(path, "${old}${name}\n")
 
 // The state of the permission `name`.
-pub fn state<B: Backend[e]>(b: B, store: Str, name: Str) -> State [e, fs]
+pub @tier(app)
+fn state<B: Backend[e]>(b: B, store: Str, name: Str) -> State [e, fs]
     let g = b.granted(name)
     if g != 0
         return derive(g, false, 0)
@@ -88,7 +93,8 @@ pub fn state<B: Backend[e]>(b: B, store: Str, name: Str) -> State [e, fs]
 
 // Asks for `name` and waits, up to `wait_ms`, for the dialog to close; answers the state afterwards.  A permission that is
 // granted is answered without a request; one refused for good is answered with the state the system's silent refusal leaves.
-pub fn request<B: Backend[e]>(b: B, store: Str, name: Str, wait_ms: Int) -> State [e, fs, time]
+pub @tier(app)
+fn request<B: Backend[e]>(b: B, store: Str, name: Str, wait_ms: Int) -> State [e, fs, time]
     let r = b.request(name)
     if r < 0
         return State.Unknown
@@ -103,9 +109,11 @@ pub fn request<B: Backend[e]>(b: B, store: Str, name: Str, wait_ms: Int) -> Stat
     state(b, store, name)
 
 // Whether the person should be told why the app asks before the request: the system says so after one refusal.
-pub fn should_explain<B: Backend[e]>(b: B, name: Str) -> Bool [e]
+pub @tier(app)
+fn should_explain<B: Backend[e]>(b: B, name: Str) -> Bool [e]
     b.rationale(name) == 1
 
 // Opens the settings page of the app, where a permission refused for good is given.  Answers whether the page was started.
-pub fn open_settings<B: Backend[e]>(b: B) -> Bool [e]
+pub @tier(app)
+fn open_settings<B: Backend[e]>(b: B) -> Bool [e]
     b.settings()

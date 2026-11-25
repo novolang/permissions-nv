@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- The functions of the package are declared `@tier(app)`, which is what they are: they allocate (a `Uuid`, an event, a string of text) and the host and phone packages use
+  `std` freely.  A function with no `@tier` is checked at the tier of the project that holds the package, so an embedded-tier project that held 0.1.0, as
+  `orbit/noble-examples` does through `smp-client-nv`, failed its build with E4000 on functions it never calls.  No signature and no behaviour changed.
+
 ## 0.1.0
 
 - `permissions`: the state of a permission (`Granted`, `Denied`, `DeniedForever`, `Undetermined`, `Unknown`) derived from whether it is granted,
